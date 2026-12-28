@@ -67,6 +67,11 @@ public class S3Profile {
         this.prefix = prefix;
     }
 
+    S3Profile(ClientHelper helper, String prefix) {
+        this.helper = helper;
+        this.prefix = prefix;
+    }
+
     public void upload(
             String bucketName,
             String path,
@@ -106,8 +111,20 @@ public class S3Profile {
         return source.act(upload);
     }
 
+    /**
+     * Returns whether {@code path} is an object, or a "folder" with at least one object below it. S3 has no folders,
+     * so a path such as the cache of a job, which {@link #delete} removes by prefix, is never an object itself.
+     */
     public boolean exists(String bucketName, String path) {
-        return helper.client().doesObjectExist(bucketName, withPrefix(path));
+        String key = withPrefix(path);
+        if (helper.client().doesObjectExist(bucketName, key)) {
+            return true;
+        }
+        ListObjectsRequest request = new ListObjectsRequest()
+                .withBucketName(bucketName)
+                .withPrefix(key + "/")
+                .withMaxKeys(1);
+        return !helper.client().listObjects(request).getObjectSummaries().isEmpty();
     }
 
     public void download(String bucketName, String key, FilePath target) throws IOException, InterruptedException {
